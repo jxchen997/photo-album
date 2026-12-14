@@ -1047,6 +1047,37 @@
     background: #f3efe6;
   }
 
+  /* 多相册管理 */
+  .album-manager-panel { width: min(760px, 95vw); }
+  .album-manager-body { padding: 18px; overflow-y: auto; }
+  .album-manager-toolbar {
+    display: flex; flex-wrap: wrap; gap: 8px; margin-bottom: 14px;
+  }
+  .album-manager-toolbar .btn { padding: 8px 12px; }
+  .album-list { display: grid; gap: 9px; }
+  .album-row {
+    display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 12px;
+    align-items: center; padding: 12px 13px; border: 1px solid rgba(65,54,43,.13);
+    border-radius: 9px; background: rgba(255,255,255,.64);
+  }
+  .album-row.active { border-color: rgba(111,43,45,.48); background: #fffaf5; }
+  .album-row-main { min-width: 0; }
+  .album-row-title { display: flex; align-items: center; flex-wrap: wrap; gap: 7px; font-size: 13px; font-weight: 650; color: #39332d; }
+  .album-row-meta { margin-top: 5px; color: #82786d; font-size: 11px; line-height: 1.5; }
+  .album-current-badge {
+    padding: 2px 6px; border-radius: 20px; background: #6f2b2d; color: white;
+    font-size: 10px; font-weight: 500;
+  }
+  .album-row-actions { display: flex; flex-wrap: wrap; justify-content: flex-end; gap: 5px; }
+  .album-row-actions .btn { padding: 5px 8px; font-size: 11px; }
+  .album-empty { padding: 30px 12px; text-align: center; color: #897f73; font-size: 12px; }
+  .album-manager-tip { margin: 14px 2px 0; color: #887e72; font-size: 11px; line-height: 1.65; }
+  @media (max-width: 620px) {
+    .album-row { grid-template-columns: 1fr; }
+    .album-row-actions { justify-content: flex-start; }
+    .album-manager-body { padding: 12px; }
+  }
+
   .overview-grid {
     padding: 18px;
     overflow-y: auto;
@@ -1435,6 +1466,7 @@
   /* 只读浏览模式：保留翻页、总览和导航，关闭编辑入口；允许访客复制出自己的编辑副本 */
   .readonly-copy-btn { display: none; }
   body.readonly-viewer .top-actions { display: none !important; }
+  body.readonly-viewer #btnAlbumManager { display: none !important; }
   body.readonly-viewer .readonly-copy-btn {
     display: inline-flex !important;
     margin-left: auto;
@@ -1668,6 +1700,7 @@
   </div>
   <button class="btn readonly-copy-btn" id="btnMakeMyCopy" type="button" title="复制当前相册，下载一份独立、可编辑的副本">复制这本相册，制作我的相册</button>
   <div class="top-actions">
+    <button class="btn" id="btnAlbumManager" title="新建、复制、切换和管理多本独立相册">📚 相册管理</button>
     <button class="btn primary" id="btnBatchUpload" title="选择多张图片，从当前页开始自动依次放入透明袋">＋ 批量放入图片</button>
     <button class="btn accent" id="btnCustomizeCover" title="自定义封皮颜色、贴纸与开源抠图制作贴纸">🎨 自定义封皮 / 贴纸</button>
     <button class="btn" id="btnFocus" title="翻开时自动虚化桌面模拟人眼聚焦">👁 景深：自动</button>
@@ -1725,6 +1758,27 @@
       </div>
     </div>
     <div class="overview-grid" id="overviewGrid"></div>
+  </div>
+</div>
+
+<!-- 多相册管理弹窗 -->
+<div class="modal-backdrop" id="albumManagerModal">
+  <div class="modal-panel album-manager-panel">
+    <div class="modal-head">
+      <span>相册管理 · 每本相册独立保存</span>
+      <button class="btn" id="btnCloseAlbumManager" style="padding:4px 10px;font-size:11px;">关闭</button>
+    </div>
+    <div class="album-manager-body">
+      <div class="album-manager-toolbar">
+        <button class="btn primary" id="btnCreateAlbum">＋ 新建空白相册</button>
+        <button class="btn accent" id="btnDuplicateAlbum">复制当前相册</button>
+      </div>
+      <div class="album-list" id="albumList"></div>
+      <p class="album-manager-tip">
+        每本相册都有独立的数据编号。照片、封面颜色、封面贴纸、贴纸层级和 50 页排版分别保存；
+        切换或编辑一本相册，不会改动其他相册。数据保存在当前浏览器中，建议继续定期导出 JSON 备份。
+      </p>
+    </div>
   </div>
 </div>
 
@@ -1830,7 +1884,11 @@
   const TOTAL_SPREADS = 27;
   const DB_NAME = 'MujiTicketAlbumDB_v1' + (window.__MUJI_COPY_ID__ ? '_' + String(window.__MUJI_COPY_ID__).replace(/[^a-zA-Z0-9_-]/g, '') : '');
   const STORE_NAME = 'albumData';
+  const ALBUM_MANAGER_KEY = '__muji_album_manager_v1__';
+  const albumDataKey = (id) => `album:${id}`;
 
+  let albumManager = { activeAlbumId: null, albums: [] };
+  let currentAlbumId = null;
   let currentSpread = 0;
   let isFlipping = false;
   let activeUploadTargetPage = null;
@@ -1871,6 +1929,8 @@
   const btnFocus = document.getElementById('btnFocus');
   const overviewModal = document.getElementById('overviewModal');
   const overviewGrid = document.getElementById('overviewGrid');
+  const albumManagerModal = document.getElementById('albumManagerModal');
+  const albumList = document.getElementById('albumList');
   const coverStudioModal = document.getElementById('coverStudioModal');
   const singleFileInput = document.getElementById('singleFileInput');
   const batchFileInput = document.getElementById('batchFileInput');
@@ -2090,7 +2150,7 @@
     if (soundEnabled) playPlasticFlipSound(false);
   });
 
-  // ======================== IndexedDB 离线持久化 ========================
+  // ======================== IndexedDB 离线持久化 + 多相册隔离 ========================
   function openDB() {
     return new Promise((resolve, reject) => {
       const req = indexedDB.open(DB_NAME, 1);
@@ -2103,29 +2163,367 @@
     });
   }
 
-  async function saveToDB() {
+  function makeAlbumId() {
+    return (typeof crypto !== 'undefined' && crypto.randomUUID)
+      ? crypto.randomUUID()
+      : `album_${Date.now()}_${Math.random().toString(36).slice(2, 10)}`;
+  }
+
+  function cloneAlbumState(state) {
+    return JSON.parse(JSON.stringify(state));
+  }
+
+  function normalizeAlbumState(state) {
+    const copy = cloneAlbumState(state || {});
+    return Object.assign({
+      title: '记忆票夹 · PHOTO HOLDER',
+      subtitle: '翻开相册聚焦内页，合上可见温馨书桌。\n支持自定义磨砂封皮、抠图贴纸与离线保存。',
+      coverTone: 'clear',
+      labelStyle: 'muji',
+      coverStickers: [],
+      pages: {}
+    }, copy, {
+      coverStickers: Array.isArray(copy.coverStickers) ? copy.coverStickers : [],
+      pages: copy.pages && typeof copy.pages === 'object' ? copy.pages : {}
+    });
+  }
+
+  async function readDBValue(key) {
+    const db = await openDB();
+    return await new Promise((resolve, reject) => {
+      const tx = db.transaction(STORE_NAME, 'readonly');
+      const req = tx.objectStore(STORE_NAME).get(key);
+      req.onsuccess = () => resolve(req.result ?? null);
+      req.onerror = () => reject(req.error);
+    });
+  }
+
+  async function writeDBValue(key, value) {
+    const db = await openDB();
+    return await new Promise((resolve, reject) => {
+      const tx = db.transaction(STORE_NAME, 'readwrite');
+      tx.objectStore(STORE_NAME).put(value, key);
+      tx.oncomplete = () => resolve();
+      tx.onerror = () => reject(tx.error);
+      tx.onabort = () => reject(tx.error || new Error('IndexedDB transaction aborted'));
+    });
+  }
+
+  async function deleteDBValue(key) {
+    const db = await openDB();
+    return await new Promise((resolve, reject) => {
+      const tx = db.transaction(STORE_NAME, 'readwrite');
+      tx.objectStore(STORE_NAME).delete(key);
+      tx.oncomplete = () => resolve();
+      tx.onerror = () => reject(tx.error);
+      tx.onabort = () => reject(tx.error || new Error('IndexedDB transaction aborted'));
+    });
+  }
+
+  function getAlbumMeta(id = currentAlbumId) {
+    return albumManager.albums.find(item => item.id === id) || null;
+  }
+
+  async function persistAlbumManager() {
     if (READ_ONLY_VIEWER) return;
     try {
-      const db = await openDB();
-      const tx = db.transaction(STORE_NAME, 'readwrite');
-      tx.objectStore(STORE_NAME).put(albumState, 'main');
+      await writeDBValue(ALBUM_MANAGER_KEY, albumManager);
     } catch (err) {
-      console.warn('Save failed:', err);
+      console.warn('Album manager save failed:', err);
+      showToast('相册列表保存失败，请检查浏览器存储空间');
     }
   }
 
-  async function loadFromDB() {
+  // 首次升级时兼容旧版本的 main 记录：将原相册迁移为第一本相册，不丢失旧照片。
+  async function initializeAlbumManager() {
+    if (READ_ONLY_VIEWER) return null;
+
+    let savedManager = null;
+    try { savedManager = await readDBValue(ALBUM_MANAGER_KEY); } catch (err) {
+      console.warn('Cannot read album manager:', err);
+    }
+
+    if (savedManager && Array.isArray(savedManager.albums) && savedManager.albums.length) {
+      albumManager = savedManager;
+      if (!albumManager.albums.some(item => item.id === albumManager.activeAlbumId)) {
+        albumManager.activeAlbumId = albumManager.albums[0].id;
+      }
+    } else {
+      let legacyState = null;
+      try { legacyState = await readDBValue('main'); } catch (err) {
+        console.warn('Cannot read legacy album:', err);
+      }
+
+      const id = makeAlbumId();
+      const seedState = legacyState || SHARED_ALBUM_STATE || null;
+      const defaultName = (seedState && seedState.title) ? String(seedState.title).slice(0, 36) : '我的相册';
+      albumManager = {
+        activeAlbumId: id,
+        albums: [{
+          id,
+          name: defaultName || '我的相册',
+          createdAt: Date.now(),
+          updatedAt: Date.now(),
+          photoCount: seedState?.pages ? Object.keys(seedState.pages).length : 0
+        }]
+      };
+      if (seedState) {
+        try { await writeDBValue(albumDataKey(id), normalizeAlbumState(seedState)); }
+        catch (err) { console.warn('Cannot migrate initial album data:', err); }
+      }
+      await persistAlbumManager();
+    }
+
+    currentAlbumId = albumManager.activeAlbumId;
+    return await loadFromDB(currentAlbumId);
+  }
+
+  async function saveToDB() {
+    if (READ_ONLY_VIEWER || !currentAlbumId) return;
     try {
       const db = await openDB();
-      return await new Promise((resolve) => {
-        const tx = db.transaction(STORE_NAME, 'readonly');
-        const req = tx.objectStore(STORE_NAME).get('main');
-        req.onsuccess = () => resolve(req.result || null);
-        req.onerror = () => resolve(null);
+      const meta = getAlbumMeta();
+      if (meta) {
+        meta.updatedAt = Date.now();
+        meta.photoCount = Object.keys(albumState.pages || {}).length;
+      }
+      await new Promise((resolve, reject) => {
+        const tx = db.transaction(STORE_NAME, 'readwrite');
+        const store = tx.objectStore(STORE_NAME);
+        store.put(cloneAlbumState(albumState), albumDataKey(currentAlbumId));
+        store.put(albumManager, ALBUM_MANAGER_KEY);
+        tx.oncomplete = () => resolve();
+        tx.onerror = () => reject(tx.error);
+        tx.onabort = () => reject(tx.error || new Error('IndexedDB transaction aborted'));
       });
+    } catch (err) {
+      console.warn('Save failed:', err);
+      showToast('保存失败：浏览器存储空间可能不足');
+    }
+  }
+
+  async function loadFromDB(id = currentAlbumId) {
+    if (!id) return null;
+    try {
+      const saved = await readDBValue(albumDataKey(id));
+      return saved ? normalizeAlbumState(saved) : null;
     } catch {
       return null;
     }
+  }
+
+  function createBlankAlbumState() {
+    return {
+      title: '记忆票夹 · PHOTO HOLDER',
+      subtitle: '把值得珍藏的照片，放进这本相册。',
+      coverTone: 'clear',
+      labelStyle: 'muji',
+      coverStickers: [],
+      pages: {}
+    };
+  }
+
+  function updateAlbumManagerButton() {
+    const btn = document.getElementById('btnAlbumManager');
+    if (!btn) return;
+    const meta = getAlbumMeta();
+    btn.textContent = meta ? `📚 ${meta.name}` : '📚 相册管理';
+    btn.title = meta ? `当前相册：${meta.name}（点击管理多本相册）` : '管理多本独立相册';
+  }
+
+  function renderAlbumManagerList() {
+    albumList.innerHTML = '';
+    if (!albumManager.albums.length) {
+      const empty = document.createElement('div');
+      empty.className = 'album-empty';
+      empty.textContent = '还没有相册，点击上方按钮创建第一本。';
+      albumList.appendChild(empty);
+      return;
+    }
+
+    albumManager.albums.forEach(meta => {
+      const row = document.createElement('div');
+      row.className = `album-row${meta.id === currentAlbumId ? ' active' : ''}`;
+
+      const main = document.createElement('div');
+      main.className = 'album-row-main';
+      const title = document.createElement('div');
+      title.className = 'album-row-title';
+      const name = document.createElement('span');
+      name.textContent = meta.name || '未命名相册';
+      title.appendChild(name);
+      if (meta.id === currentAlbumId) {
+        const badge = document.createElement('span');
+        badge.className = 'album-current-badge';
+        badge.textContent = '当前使用';
+        title.appendChild(badge);
+      }
+      const details = document.createElement('div');
+      details.className = 'album-row-meta';
+      const updated = meta.updatedAt ? new Date(meta.updatedAt).toLocaleString() : '尚未编辑';
+      details.textContent = `已放入 ${Number(meta.photoCount || 0)} 张照片 · 最近修改：${updated}`;
+      main.append(title, details);
+
+      const actions = document.createElement('div');
+      actions.className = 'album-row-actions';
+
+      const addAction = (label, className, handler, disabled = false) => {
+        const button = document.createElement('button');
+        button.className = `btn ${className || ''}`.trim();
+        button.type = 'button';
+        button.textContent = label;
+        button.disabled = disabled;
+        if (disabled) button.style.opacity = '.55';
+        button.addEventListener('click', handler);
+        actions.appendChild(button);
+      };
+
+      if (meta.id !== currentAlbumId) {
+        addAction('打开', 'primary', () => switchAlbum(meta.id));
+      } else {
+        addAction('正在使用', '', () => {}, true);
+      }
+      addAction('重命名', '', () => renameAlbum(meta.id));
+      addAction('复制', '', () => duplicateAlbum(meta.id));
+      addAction('删除', '', () => deleteAlbum(meta.id));
+
+      row.append(main, actions);
+      albumList.appendChild(row);
+    });
+  }
+
+  async function openAlbumManager() {
+    if (READ_ONLY_VIEWER) return;
+    await saveToDB();
+    renderAlbumManagerList();
+    albumManagerModal.classList.add('open');
+  }
+
+  async function createAlbum() {
+    const inputName = prompt('给新相册起一个名字：', '新建相册');
+    if (inputName === null) return;
+    const name = inputName.trim() || '新建相册';
+    await saveToDB();
+
+    const id = makeAlbumId();
+    const now = Date.now();
+    const newState = createBlankAlbumState();
+    albumManager.albums.unshift({ id, name, createdAt: now, updatedAt: now, photoCount: 0 });
+    albumManager.activeAlbumId = id;
+    currentAlbumId = id;
+    albumState = newState;
+    await writeDBValue(albumDataKey(id), newState);
+    await persistAlbumManager();
+
+    currentSpread = 0;
+    selectedStickerId = null;
+    albumManagerModal.classList.remove('open');
+    updateAlbumManagerButton();
+    renderCurrentSpread();
+    renderDots();
+    showToast(`已创建「${name}」，这是一本独立的空白相册`);
+  }
+
+  async function duplicateAlbum(sourceId = currentAlbumId) {
+    const sourceMeta = getAlbumMeta(sourceId);
+    if (!sourceMeta) return;
+    await saveToDB();
+    let sourceState;
+    if (sourceId === currentAlbumId) {
+      sourceState = cloneAlbumState(albumState);
+    } else {
+      sourceState = await loadFromDB(sourceId);
+    }
+    if (!sourceState) return showToast('复制失败：找不到原相册数据');
+
+    const defaultName = `${sourceMeta.name || '相册'}（副本）`;
+    const inputName = prompt('给复制出来的新相册起一个名字：', defaultName);
+    if (inputName === null) return;
+    const name = inputName.trim() || defaultName;
+    const id = makeAlbumId();
+    const now = Date.now();
+
+    albumManager.albums.unshift({
+      id, name, createdAt: now, updatedAt: now,
+      photoCount: Object.keys(sourceState.pages || {}).length
+    });
+    await writeDBValue(albumDataKey(id), cloneAlbumState(sourceState));
+    albumManager.activeAlbumId = id;
+    currentAlbumId = id;
+    albumState = normalizeAlbumState(sourceState);
+    await persistAlbumManager();
+
+    currentSpread = 0;
+    selectedStickerId = null;
+    albumManagerModal.classList.remove('open');
+    updateAlbumManagerButton();
+    renderCurrentSpread();
+    renderDots();
+    showToast(`已复制「${sourceMeta.name}」；新副本可独立编辑`);
+  }
+
+  async function renameAlbum(id) {
+    const meta = getAlbumMeta(id);
+    if (!meta) return;
+    const nextName = prompt('修改相册名称：', meta.name || '未命名相册');
+    if (nextName === null) return;
+    const name = nextName.trim();
+    if (!name) return showToast('相册名称不能为空');
+    meta.name = name;
+    meta.updatedAt = Date.now();
+    await persistAlbumManager();
+    updateAlbumManagerButton();
+    renderAlbumManagerList();
+    showToast('相册名称已更新');
+  }
+
+  async function deleteAlbum(id) {
+    const meta = getAlbumMeta(id);
+    if (!meta) return;
+    if (albumManager.albums.length <= 1) {
+      return showToast('至少保留一本相册，不能删除最后一本');
+    }
+    if (!confirm(`确定删除「${meta.name}」吗？\n该相册中的照片、封面和贴纸数据都会一并删除，且无法撤销。`)) return;
+
+    albumManager.albums = albumManager.albums.filter(item => item.id !== id);
+    try { await deleteDBValue(albumDataKey(id)); } catch (err) { console.warn('Delete album failed:', err); }
+
+    if (id === currentAlbumId) {
+      const next = albumManager.albums[0];
+      currentAlbumId = next.id;
+      albumManager.activeAlbumId = next.id;
+      albumState = await loadFromDB(next.id) || createBlankAlbumState();
+      await writeDBValue(albumDataKey(next.id), albumState);
+      currentSpread = 0;
+      selectedStickerId = null;
+      renderCurrentSpread();
+      renderDots();
+    }
+    await persistAlbumManager();
+    updateAlbumManagerButton();
+    renderAlbumManagerList();
+    showToast(`已删除「${meta.name}」`);
+  }
+
+  async function switchAlbum(id) {
+    if (!id || id === currentAlbumId) {
+      albumManagerModal.classList.remove('open');
+      return;
+    }
+    await saveToDB();
+    const nextState = await loadFromDB(id);
+    if (!nextState) return showToast('切换失败：无法读取这本相册的数据');
+    currentAlbumId = id;
+    albumManager.activeAlbumId = id;
+    albumState = normalizeAlbumState(nextState);
+    await persistAlbumManager();
+    currentSpread = 0;
+    selectedStickerId = null;
+    albumManagerModal.classList.remove('open');
+    updateAlbumManagerButton();
+    renderCurrentSpread();
+    renderDots();
+    showToast(`已切换到「${getAlbumMeta()?.name || '相册'}」`);
   }
 
   const makeSvgUrl = (svg) => 'data:image/svg+xml;charset=utf-8,' + encodeURIComponent(svg.trim());
@@ -3645,7 +4043,8 @@
     const url = URL.createObjectURL(blob);
     const a = document.createElement('a');
     a.href = url;
-    a.download = `muji-album-backup-${new Date().toISOString().slice(0,10)}.json`;
+    const albumName = (getAlbumMeta()?.name || 'muji-album').replace(/[\\/:*?"<>|]/g, '_');
+    a.download = `${albumName}-backup-${new Date().toISOString().slice(0,10)}.json`;
     a.click();
     URL.revokeObjectURL(url);
     showToast('已导出相册完整备份文件');
@@ -3711,6 +4110,14 @@
 
   document.getElementById('btnMakeMyCopy').addEventListener('click', makeMyAlbumCopy);
 
+  document.getElementById('btnAlbumManager').addEventListener('click', openAlbumManager);
+  document.getElementById('btnCloseAlbumManager').addEventListener('click', () => albumManagerModal.classList.remove('open'));
+  albumManagerModal.addEventListener('click', (e) => {
+    if (e.target === albumManagerModal) albumManagerModal.classList.remove('open');
+  });
+  document.getElementById('btnCreateAlbum').addEventListener('click', createAlbum);
+  document.getElementById('btnDuplicateAlbum').addEventListener('click', () => duplicateAlbum(currentAlbumId));
+
   document.getElementById('btnImport').addEventListener('click', () => importJsonInput.click());
   importJsonInput.addEventListener('change', (e) => {
     const file = e.target.files[0];
@@ -3720,8 +4127,7 @@
       try {
         const parsed = JSON.parse(ev.target.result);
         if (parsed && typeof parsed.pages === 'object') {
-          albumState = parsed;
-          if (!albumState.coverStickers) albumState.coverStickers = [];
+          albumState = normalizeAlbumState(parsed);
           await saveToDB();
           renderCurrentSpread();
           showToast('备份恢复成功');
@@ -3760,24 +4166,34 @@
     if (e.key === 'Escape') {
       overviewModal.classList.remove('open');
       coverStudioModal.classList.remove('open');
+      albumManagerModal.classList.remove('open');
     }
   });
 
   // ======================== 初始化启动 ========================
   (async () => {
-    // 只读浏览页始终使用嵌入数据；编辑副本优先读取自己的 IndexedDB，首次打开时再以嵌入数据初始化。
-    const localSaved = READ_ONLY_VIEWER ? null : await loadFromDB();
-    const saved = READ_ONLY_VIEWER ? SHARED_ALBUM_STATE : (localSaved || SHARED_ALBUM_STATE);
-    if (saved) {
-      albumState = Object.assign({ coverTone: 'clear', labelStyle: 'muji', coverStickers: [] }, JSON.parse(JSON.stringify(saved)));
-      if (!READ_ONLY_VIEWER && !localSaved && SHARED_ALBUM_STATE) await saveToDB();
+    if (READ_ONLY_VIEWER) {
+      // 只读分享页始终使用页面内嵌入的数据，不创建或读取本地相册管理库。
+      albumState = normalizeAlbumState(SHARED_ALBUM_STATE || createBlankAlbumState());
     } else {
-      albumState.pages = createDemoSamples();
-      albumState.coverStickers = [
-        { id: 'st_init_1', src: PRESET_STICKERS[1].src, x: 76, y: 74, scale: 0.9, rot: -12 },
-        { id: 'st_init_2', src: PRESET_STICKERS[4].src, x: 24, y: 12, scale: 1.05, rot: -6 }
-      ];
-      await saveToDB();
+      // 初始化多相册管理；旧版本的 main 记录会自动迁移为第一本相册。
+      const localSaved = await initializeAlbumManager();
+      if (localSaved) {
+        albumState = normalizeAlbumState(localSaved);
+      } else if (SHARED_ALBUM_STATE) {
+        albumState = normalizeAlbumState(SHARED_ALBUM_STATE);
+        await saveToDB();
+      } else {
+        // 保留原项目首次打开时的演示照片；以后新建的相册则是空白相册。
+        albumState = createBlankAlbumState();
+        albumState.pages = createDemoSamples();
+        albumState.coverStickers = [
+          { id: 'st_init_1', src: PRESET_STICKERS[1].src, x: 76, y: 74, scale: 0.9, rot: -12 },
+          { id: 'st_init_2', src: PRESET_STICKERS[4].src, x: 24, y: 12, scale: 1.05, rot: -6 }
+        ];
+        await saveToDB();
+      }
+      updateAlbumManagerButton();
     }
     renderCurrentSpread();
   })();
