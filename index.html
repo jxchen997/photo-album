@@ -1272,22 +1272,28 @@
   #shareLinkText {
     display: block;
     width: 100%;
-    min-height: 82px;
-    padding: 11px;
-    border: 1px solid #d8cfc1;
+    height: 126px;
+    min-height: 126px;
+    padding: 12px;
+    border: 1px solid #b9ad9d;
     border-radius: 8px;
     outline: none;
     background: #fff;
-    color: #292521;
-    font: 13px/1.5 ui-monospace, SFMono-Regular, Consolas, monospace;
+    color: #211d19;
+    font: 14px/1.6 ui-monospace, SFMono-Regular, Consolas, monospace;
     resize: vertical;
-    user-select: text !important;
-    -webkit-user-select: text !important;
-    -moz-user-select: text !important;
-    -webkit-touch-callout: default;
-    cursor: text;
+    white-space: pre-wrap;
     overflow-wrap: anywhere;
     word-break: break-all;
+    overflow-y: auto;
+    user-select: text !important;
+    -webkit-user-select: text !important;
+    -webkit-touch-callout: default;
+    cursor: text;
+  }
+  #shareLinkText:focus {
+    border-color: #786b5b;
+    box-shadow: 0 0 0 2px rgba(120, 107, 91, .12);
   }
   .share-link-actions { display: flex; justify-content: flex-end; gap: 9px; margin-top: 14px; }
   .share-link-actions button {
@@ -1896,8 +1902,8 @@
 <div class="share-link-modal" id="shareLinkModal" aria-hidden="true">
   <div class="share-link-dialog" role="dialog" aria-modal="true" aria-labelledby="shareLinkTitle">
     <h3 id="shareLinkTitle">复制相册分享链接</h3>
-    <p>请先确认下方显示的是完整网址。自动复制只有在浏览器写入并读回相同内容时才会提示成功；如果无法验证，请按 Ctrl+C 复制已选中的网址，再到微信或记事本按 Ctrl+V 粘贴。</p>
-    <textarea id="shareLinkText" readonly spellcheck="false" aria-label="相册分享链接"></textarea>
+    <p>这里显示的是当前只读相册的完整网址。若自动复制未生效，请点击文本框后按 Ctrl+A、Ctrl+C，再到微信或记事本按 Ctrl+V。电脑端也可以用鼠标拖选网址后复制。</p>
+    <textarea id="shareLinkText" rows="4" wrap="soft" readonly spellcheck="false" aria-label="相册分享链接"></textarea>
     <div class="share-link-actions">
       <button type="button" id="btnShareModalClose">关闭</button>
       <button type="button" class="share-primary" id="btnShareModalCopy">自动复制并验证</button>
@@ -3767,7 +3773,7 @@
   async function shareReadOnlyAlbum() {
     try {
       const html = buildReadOnlyShareHTML();
-      const file = new File([html], 'index.html', { type: 'text/html' });
+      const file = new File([html], 'share.html', { type: 'text/html' });
 
       // 在支持文件分享的移动浏览器中，直接调起系统分享面板（可选择微信等应用）。
       if (navigator.share && navigator.canShare && navigator.canShare({ files: [file] })) {
@@ -3788,7 +3794,7 @@
       const url = URL.createObjectURL(blob);
       const a = document.createElement('a');
       a.href = url;
-      a.download = 'index.html';
+      a.download = 'share.html';
       document.body.appendChild(a);
       a.click();
       a.remove();
@@ -3797,8 +3803,9 @@
       showToast('已生成只读分享版 HTML');
       setTimeout(() => {
         alert(
-          '只读相册文件已生成（index.html）。\n\n' +
-          '要让微信好友点击链接直接翻页：先将这个 index.html 上传到你自己的 GitHub 仓库并发布到 GitHub Pages，然后打开发布后的 HTTPS 网页，点击“分享给微信好友”复制链接。\n\n' +
+          '只读相册文件已生成（share.html）。\n\n' +
+          '请不要覆盖仓库原来的 index.html（那是你的编辑版相册）。请把 share.html 上传到同一个 GitHub 仓库的根目录，与 index.html 并列保存。\n\n' +
+          'GitHub Pages 发布后，打开 https://你的用户名.github.io/仓库名/share.html。只读页面顶部会出现“复制链接，分享到微信”按钮；点击它才会显示并复制可发送给好友的网址。\n\n' +
           '注意：下载到电脑的本地 HTML 文件本身不是网络链接，不能通过复制本地路径让微信好友直接打开。\n\n' +
           '注意：GitHub Pages 是公开网页，任何获得网址的人都可能访问，照片也会公开到互联网；请确认照片适合公开后再上传。\n\n' +
           '只读文件已嵌入本次相册的照片和封面数据，好友无需你的本机文件或浏览器存档；页面不提供照片替换、封面编辑或贴纸编辑功能。'
@@ -3815,8 +3822,6 @@
   const shareLinkModal = document.getElementById('shareLinkModal');
   const shareLinkText = document.getElementById('shareLinkText');
 
-  // 不再把 execCommand('copy') 的布尔返回值当作复制成功。
-  // 部分 WebView 会返回 true，但系统剪贴板实际上没有内容。
   function selectShareLinkText() {
     shareLinkText.focus({ preventScroll: true });
     shareLinkText.select();
@@ -3837,56 +3842,50 @@
 
   function getHostedShareUrl() {
     if (!/^https?:$/.test(location.protocol)) {
-      alert('当前打开的是本地 HTML 文件，file:// 地址无法分享给好友直接打开。请先将只读版 index.html 发布到 GitHub Pages 等 HTTPS 网站，再从发布后的网页复制分享链接。');
+      alert('当前打开的是本地 HTML 文件，不能生成可供好友访问的网址。请先把 share.html 上传到 GitHub Pages，再打开发布后的 share.html 页面。');
       return null;
     }
-
+    if (!READ_ONLY_VIEWER) {
+      alert('当前是相册编辑页。“复制链接，分享到微信”只会出现在已经发布的只读分享页。请先点击“微信分享只读版”，将下载的 share.html 上传到 GitHub 仓库，再打开该文件对应的网址。');
+      return null;
+    }
     const shareUrl = new URL(location.href);
     shareUrl.hash = '';
     return shareUrl.href;
   }
 
-  // 只有写入后再读回完全相同的文本，才报告“已验证复制成功”。
-  // 如果浏览器不允许读取剪贴板，就不猜测结果，转为手动复制。
-  async function tryVerifiedClipboardCopy(text) {
-    if (!navigator.clipboard || !window.isSecureContext ||
-        typeof navigator.clipboard.writeText !== 'function' ||
-        typeof navigator.clipboard.readText !== 'function') {
-      return false;
-    }
-
-    try {
-      await navigator.clipboard.writeText(text);
-      const clipboardText = await navigator.clipboard.readText();
-      return clipboardText === text;
-    } catch (err) {
-      console.warn('无法验证系统剪贴板内容，改用手动复制：', err);
-      return false;
-    }
-  }
-
   async function copyShareLinkWithVerification() {
     const text = shareLinkText.value;
     if (!text) {
-      showToast('分享链接为空，请重新点击分享按钮');
+      showToast('分享网址为空，请重新打开分享弹窗');
       return;
     }
 
-    const verified = await tryVerifiedClipboardCopy(text);
-    if (verified) {
-      showToast('已验证链接写入剪贴板，可以粘贴到微信或记事本');
-      return;
+    // 只在剪贴板写入后又读回完全一致时，才报告自动复制成功。
+    if (navigator.clipboard &&
+        window.isSecureContext &&
+        typeof navigator.clipboard.writeText === 'function' &&
+        typeof navigator.clipboard.readText === 'function') {
+      try {
+        await navigator.clipboard.writeText(text);
+        const copiedText = await navigator.clipboard.readText();
+        if (copiedText === text) {
+          showToast('已验证复制成功，可以粘贴到微信或记事本');
+          return;
+        }
+      } catch (err) {
+        console.warn('剪贴板写入或验证失败：', err);
+      }
     }
 
+    // 不再把 execCommand 的 true 当成复制成功；保留完整可见网址供用户手动复制。
     selectShareLinkText();
-    showToast('浏览器无法确认剪贴板内容：请按 Ctrl+C 复制已选中的链接，再按 Ctrl+V 粘贴');
+    showToast('自动复制未能验证：请按 Ctrl+C，再到微信或记事本按 Ctrl+V');
   }
 
   function shareHostedViewerLink() {
     const url = getHostedShareUrl();
     if (!url) return;
-
-    // 始终显示网址；自动复制无法验证时，用户仍可直接手动复制。
     openShareLinkFallback(url);
     copyShareLinkWithVerification();
   }
