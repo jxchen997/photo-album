@@ -1894,7 +1894,7 @@
 <div class="share-link-modal" id="shareLinkModal" aria-hidden="true">
   <div class="share-link-dialog" role="dialog" aria-modal="true" aria-labelledby="shareLinkTitle">
     <h3 id="shareLinkTitle">复制相册分享链接</h3>
-    <p>自动复制未成功。请点按下方链接后全选并复制，再粘贴到微信聊天中。只有部署在 HTTPS 网站上的相册链接，好友才能直接打开。</p>
+    <p>链接会显示在下方文本框中。点击“复制链接”后可尝试自动复制；如果粘贴到微信仍为空白，请点按文本框，按 Ctrl+A、Ctrl+C（手机端长按链接并选择“复制”）。部分微信内置浏览器会限制网页写入系统剪贴板。</p>
     <textarea id="shareLinkText" readonly spellcheck="false" aria-label="相册分享链接"></textarea>
     <div class="share-link-actions">
       <button type="button" id="btnShareModalClose">关闭</button>
@@ -3813,59 +3813,29 @@
   const shareLinkModal = document.getElementById('shareLinkModal');
   const shareLinkText = document.getElementById('shareLinkText');
 
-  // 先尝试现代剪贴板 API；微信内置浏览器或非标准 WebView 不支持时，
-  // 再使用临时 textarea + execCommand，避免原先只调用 Clipboard API 后直接失败。
-  async function copyTextReliably(text) {
-    if (navigator.clipboard && window.isSecureContext) {
-      try {
-        await navigator.clipboard.writeText(text);
-        return true;
-      } catch (err) {
-        console.warn('Clipboard API 复制失败，尝试兼容方案：', err);
-      }
-    }
-
-    let textarea;
-    try {
-      textarea = document.createElement('textarea');
-      textarea.value = text;
-      textarea.setAttribute('readonly', '');
-      textarea.setAttribute('aria-hidden', 'true');
-      textarea.style.position = 'fixed';
-      textarea.style.left = '0';
-      textarea.style.top = '0';
-      textarea.style.width = '1px';
-      textarea.style.height = '1px';
-      textarea.style.padding = '0';
-      textarea.style.border = '0';
-      textarea.style.opacity = '0.01';
-      textarea.style.fontSize = '16px';
-      textarea.style.userSelect = 'text';
-      textarea.style.webkitUserSelect = 'text';
-      document.body.appendChild(textarea);
-      textarea.focus({ preventScroll: true });
-      textarea.select();
-      textarea.setSelectionRange(0, textarea.value.length);
-      const copied = document.execCommand && document.execCommand('copy');
-      textarea.remove();
-      return !!copied;
-    } catch (err) {
-      if (textarea) textarea.remove();
-      console.warn('兼容复制方案也未成功：', err);
-      return false;
-    }
+  // 微信 WebView 可能出现 Clipboard API 返回成功、但系统剪贴板实际没有内容的情况。
+  // 因此先在用户点击的同一事件中，对可见文本框执行同步复制；无论结果如何都保留可手动复制的链接。
+  function selectShareLinkText() {
+    shareLinkText.focus({ preventScroll: true });
+    shareLinkText.select();
+    shareLinkText.setSelectionRange(0, shareLinkText.value.length);
   }
 
   function openShareLinkFallback(url) {
     shareLinkText.value = url;
     shareLinkModal.classList.add('open');
     shareLinkModal.setAttribute('aria-hidden', 'false');
-    // 延迟到弹层显示后再选中文本，兼容移动端长按复制。
-    setTimeout(() => {
-      shareLinkText.focus({ preventScroll: true });
-      shareLinkText.select();
-      shareLinkText.setSelectionRange(0, shareLinkText.value.length);
-    }, 60);
+    selectShareLinkText();
+  }
+
+  function tryLegacyShareCopy() {
+    try {
+      selectShareLinkText();
+      return !!(document.execCommand && document.execCommand('copy'));
+    } catch (err) {
+      console.warn('execCommand 复制失败：', err);
+      return false;
+    }
   }
 
   function closeShareLinkFallback() {
@@ -3873,54 +3843,53 @@
     shareLinkModal.setAttribute('aria-hidden', 'true');
   }
 
-  async function shareHostedViewerLink() {
+  function getHostedShareUrl() {
     if (!/^https?:$/.test(location.protocol)) {
-      alert('当前打开的是本地 HTML 文件，file:// 地址无法分享给好友直接打开。请先把生成的只读版 index.html 发布到 GitHub Pages 等 HTTPS 网站，再从发布后的网页点击“分享给微信好友”。');
-      return;
+      alert('当前打开的是本地 HTML 文件，file:// 地址无法分享给好友直接打开。请先将只读版 index.html 发布到 GitHub Pages 等 HTTPS 网站，再从发布后的网页复制分享链接。');
+      return null;
     }
-
-    // 仅分享当前网页的公开地址，不尝试复制本地文件路径或浏览器内部地址。
     const shareUrl = new URL(location.href);
-    const url = shareUrl.href;
-    const copied = await copyTextReliably(url);
-    if (copied) {
-      showToast('相册链接已复制，打开微信聊天后直接粘贴发送');
+    // 不把页面内的锚点状态带给好友，保留 GitHub Pages 路径及必要查询参数。
+    shareUrl.hash = '';
+    return shareUrl.href;
+  }
+
+  function copyShareLink() {
+    // 必须先同步执行，避免 await 后失去浏览器要求的用户点击授权。
+    const legacyCopied = tryLegacyShareCopy();
+    if (legacyCopied) {
+      showToast('已尝试复制链接；请粘贴到微信确认。若仍为空白，可在下方文本框手动复制');
       return;
     }
 
-    // 部分手机浏览器允许系统分享，但不允许网页直接写剪贴板。
-    if (navigator.share) {
-      try {
-        await navigator.share({
-          title: albumState.title || 'MUJI 电子相册',
-          text: '打开这本电子相册，翻页查看照片。',
-          url
-        });
-        return;
-      } catch (err) {
-        // 用户主动关闭分享面板时仍展示可手动复制的链接，避免无反馈。
-        console.warn('系统分享面板未完成：', err);
-      }
+    // Clipboard API 作为第二方案。即使 Promise 成功，也不关闭弹窗，
+    // 让用户始终能看到并手动选中真实链接，避免 WebView 假成功导致无内容可复制。
+    if (navigator.clipboard && window.isSecureContext) {
+      navigator.clipboard.writeText(shareLinkText.value).then(() => {
+        showToast('浏览器已接受复制请求；请粘贴到微信确认，弹窗中的链接也可手动复制');
+      }).catch((err) => {
+        console.warn('Clipboard API 复制失败：', err);
+        selectShareLinkText();
+        showToast('自动复制受浏览器限制，请在下方文本框中手动复制链接');
+      });
+      return;
     }
 
+    selectShareLinkText();
+    showToast('自动复制受浏览器限制，请在下方文本框中手动复制链接');
+  }
+
+  function shareHostedViewerLink() {
+    const url = getHostedShareUrl();
+    if (!url) return;
+    // 每次点击都先展示真实网址，避免剪贴板接口误报成功后用户无从补救。
     openShareLinkFallback(url);
-    showToast('自动复制受浏览器限制，请在弹窗中长按链接复制');
+    copyShareLink();
   }
 
   document.getElementById('btnShareLink').addEventListener('click', shareHostedViewerLink);
   document.getElementById('btnShareModalClose').addEventListener('click', closeShareLinkFallback);
-  document.getElementById('btnShareModalCopy').addEventListener('click', async () => {
-    const copied = await copyTextReliably(shareLinkText.value);
-    if (copied) {
-      closeShareLinkFallback();
-      showToast('相册链接已复制，现在可以粘贴到微信');
-    } else {
-      shareLinkText.focus();
-      shareLinkText.select();
-      shareLinkText.setSelectionRange(0, shareLinkText.value.length);
-      showToast('请长按已选中的链接，选择“复制”');
-    }
-  });
+  document.getElementById('btnShareModalCopy').addEventListener('click', copyShareLink);
   shareLinkModal.addEventListener('click', (e) => {
     if (e.target === shareLinkModal) closeShareLinkFallback();
   });
