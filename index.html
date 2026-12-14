@@ -1244,74 +1244,6 @@
   }
   .toast.show { opacity: 1; transform: translateX(-50%) translateY(0); }
 
-  /* 微信分享链接兜底面板：在微信内置浏览器禁用 Clipboard API 时仍可手动选择复制 */
-  .share-link-modal {
-    position: fixed;
-    inset: 0;
-    z-index: 1000;
-    display: none;
-    align-items: center;
-    justify-content: center;
-    padding: 18px;
-    background: rgba(20, 18, 16, .48);
-    -webkit-backdrop-filter: blur(5px);
-    backdrop-filter: blur(5px);
-  }
-  .share-link-modal.open { display: flex; }
-  .share-link-dialog {
-    width: min(460px, 100%);
-    padding: 22px;
-    border: 1px solid rgba(80, 65, 48, .18);
-    border-radius: 14px;
-    background: #fbf8f2;
-    color: #38322c;
-    box-shadow: 0 18px 60px rgba(0,0,0,.24);
-  }
-  .share-link-dialog h3 { margin: 0 0 9px; font-size: 17px; }
-  .share-link-dialog p { margin: 0 0 13px; color: #756c61; font-size: 13px; line-height: 1.65; }
-  #shareLinkText {
-    display: block;
-    width: 100%;
-    height: 126px;
-    min-height: 126px;
-    padding: 12px;
-    border: 1px solid #b9ad9d;
-    border-radius: 8px;
-    outline: none;
-    background: #fff;
-    color: #211d19;
-    font: 14px/1.6 ui-monospace, SFMono-Regular, Consolas, monospace;
-    resize: vertical;
-    white-space: pre-wrap;
-    overflow-wrap: anywhere;
-    word-break: break-all;
-    overflow-y: auto;
-    user-select: text !important;
-    -webkit-user-select: text !important;
-    -webkit-touch-callout: default;
-    cursor: text;
-  }
-  #shareLinkText:focus {
-    border-color: #786b5b;
-    box-shadow: 0 0 0 2px rgba(120, 107, 91, .12);
-  }
-  .share-link-actions { display: flex; justify-content: flex-end; gap: 9px; margin-top: 14px; }
-  .share-link-actions button {
-    min-height: 36px;
-    padding: 7px 13px;
-    border: 1px solid #d2c8ba;
-    border-radius: 7px;
-    background: #fff;
-    color: #38322c;
-    font: inherit;
-    cursor: pointer;
-  }
-  .share-link-actions .share-primary { border-color: #6c6257; background: #6c6257; color: #fff; }
-  @media (max-width: 520px) {
-    .share-link-dialog { padding: 18px; }
-    .share-link-actions button { flex: 1; }
-  }
-
 
   /* ========================================================
      实体照片厚度：相纸边缘、轻微叠层与袋内接触阴影
@@ -1500,8 +1432,7 @@
   }
   .corner-flip-zone:hover .corner-curl { width: 34px; height: 34px; }
 
-  /* 只读分享版：保留翻页、总览和导航，关闭一切编辑入口；允许访客复制出自己的编辑副本 */
-  .readonly-share-btn,
+  /* 只读浏览模式：保留翻页、总览和导航，关闭编辑入口；允许访客复制出自己的编辑副本 */
   .readonly-copy-btn { display: none; }
   body.readonly-viewer .top-actions { display: none !important; }
   body.readonly-viewer .readonly-copy-btn {
@@ -1509,12 +1440,6 @@
     margin-left: auto;
     border-color: rgba(111, 91, 68, .28);
     background: rgba(246, 241, 231, .92);
-  }
-  body.readonly-viewer .readonly-share-btn {
-    display: inline-flex !important;
-    margin-left: auto;
-    border-color: rgba(95,112,128,.24);
-    background: rgba(255,255,255,.78);
   }
   body.readonly-viewer .topbar { justify-content: space-between; }
   body.readonly-viewer #coverStudioModal { display: none !important; }
@@ -1527,8 +1452,7 @@
   @media (max-width: 780px) {
     body.readonly-viewer .topbar { min-height: 42px; gap: 6px; padding: 8px 10px; flex-wrap: wrap; }
     body.readonly-viewer .brand span { display: none; }
-    body.readonly-viewer .readonly-copy-btn,
-    body.readonly-viewer .readonly-share-btn { margin-left: 0; padding: 6px 8px; font-size: 11px; }
+    body.readonly-viewer .readonly-copy-btn { margin-left: 0; padding: 6px 8px; font-size: 11px; }
     body.readonly-viewer .corner-flip-zone { width: 54px; }
   }
 
@@ -1743,7 +1667,6 @@
     <span>磨砂票夹 · 50透明插页</span>
   </div>
   <button class="btn readonly-copy-btn" id="btnMakeMyCopy" type="button" title="复制当前相册，下载一份独立、可编辑的副本">复制这本相册，制作我的相册</button>
-  <button class="btn readonly-share-btn" id="btnShareLink" type="button" title="复制当前只读相册的网址，再粘贴到微信聊天">复制链接，分享到微信</button>
   <div class="top-actions">
     <button class="btn primary" id="btnBatchUpload" title="选择多张图片，从当前页开始自动依次放入透明袋">＋ 批量放入图片</button>
     <button class="btn accent" id="btnCustomizeCover" title="自定义封皮颜色、贴纸与开源抠图制作贴纸">🎨 自定义封皮 / 贴纸</button>
@@ -1752,7 +1675,6 @@
     <button class="btn" id="btnOverview">50页总览</button>
     <button class="btn" id="btnTheme">切换书桌</button>
     <button class="btn" id="btnExport">导出备份</button>
-    <button class="btn accent" id="btnShareReadOnly" title="生成只能翻阅、不能编辑的分享版，适合发送给微信好友">微信分享只读版</button>
     <button class="btn" id="btnImport">导入恢复</button>
   </div>
 </header>
@@ -1897,19 +1819,6 @@
 <input type="file" id="stickerSrcInput" accept="image/*" style="display:none">
 
 <div class="toast" id="toast"></div>
-
-<!-- 分享链接复制兜底：无法直接写入剪贴板时，提供可长按选择的链接 -->
-<div class="share-link-modal" id="shareLinkModal" aria-hidden="true">
-  <div class="share-link-dialog" role="dialog" aria-modal="true" aria-labelledby="shareLinkTitle">
-    <h3 id="shareLinkTitle">复制相册分享链接</h3>
-    <p>这里显示的是当前只读相册的完整网址。若自动复制未生效，请点击文本框后按 Ctrl+A、Ctrl+C，再到微信或记事本按 Ctrl+V。电脑端也可以用鼠标拖选网址后复制。</p>
-    <textarea id="shareLinkText" rows="4" wrap="soft" readonly spellcheck="false" aria-label="相册分享链接"></textarea>
-    <div class="share-link-actions">
-      <button type="button" id="btnShareModalClose">关闭</button>
-      <button type="button" class="share-primary" id="btnShareModalCopy">自动复制并验证</button>
-    </div>
-  </div>
-</div>
 
 <script>
 (() => {
@@ -2634,7 +2543,7 @@
       subEl.addEventListener('blur', saveText);
       titleEl.addEventListener('keydown', (e) => { if (e.key === 'Enter') { e.preventDefault(); titleEl.blur(); } });
     }
-    // 封面在编辑模式和只读分享模式下都可以翻开；只读模式不绑定贴纸编辑行为。
+    // 封面在编辑模式和只读浏览模式下都可以翻开；只读模式不绑定贴纸编辑行为。
     div.classList.add('cover-openable');
     div.addEventListener('click', (e) => {
       if (Date.now() < suppressCoverClickUntil) return;
@@ -3743,161 +3652,7 @@
   });
 
 
-  // 生成完全自包含的只读分享版：照片和贴纸数据嵌入 HTML，不依赖编辑者的 IndexedDB。
-  function buildReadOnlyShareHTML() {
-    const stateJSON = JSON.stringify(albumState)
-      .replace(/</g, '\\u003c')
-      .replace(/\u2028/g, '\\u2028')
-      .replace(/\u2029/g, '\\u2029');
-
-    let html = document.documentElement.outerHTML;
-    html = html.replace(/<body class="([^"]*)">/i, (match, classes) =>
-      `<body class="${classes.split(/\s+/).filter(Boolean).concat('readonly-viewer').filter((v, i, a) => a.indexOf(v) === i).join(' ')}">`
-    );
-    const boot = `window.__MUJI_READ_ONLY__ = true; window.__MUJI_SHARED_ALBUM__ = ${stateJSON};\n`;
-    const scriptMarker = '<script>\n(() => {';
-    if (!html.includes(scriptMarker)) throw new Error('未找到相册启动脚本');
-    html = html.replace(scriptMarker, `<script>\n${boot}(() => {`);
-
-    html = html.replace(/<title>[\s\S]*?<\/title>/i, '<title>MUJI 相册 · 只读分享版</title>');
-    const shareMeta = `
-<meta name="description" content="一本文字与照片均不可编辑、仅供翻阅的 MUJI 风格电子相册。">
-<meta property="og:title" content="MUJI 电子相册">
-<meta property="og:description" content="打开相册，像翻阅实体相册一样查看照片。">
-<meta name="wechat-share-mode" content="read-only">
-<meta name="robots" content="noindex,nofollow">`;
-    html = html.replace(/<\/head>/i, `${shareMeta}\n</head>`);
-    return html;
-  }
-
-  async function shareReadOnlyAlbum() {
-    try {
-      const html = buildReadOnlyShareHTML();
-      const file = new File([html], 'share.html', { type: 'text/html' });
-
-      // 在支持文件分享的移动浏览器中，直接调起系统分享面板（可选择微信等应用）。
-      if (navigator.share && navigator.canShare && navigator.canShare({ files: [file] })) {
-        try {
-          await navigator.share({
-            files: [file],
-            title: albumState.title || 'MUJI 电子相册',
-            text: '这是一本只读电子相册，打开后可以翻页查看照片。'
-          });
-          return;
-        } catch (err) {
-          if (err && err.name === 'AbortError') return;
-          // 分享面板不可用时退回下载文件。
-        }
-      }
-
-      const blob = new Blob([html], { type: 'text/html;charset=utf-8' });
-      const url = URL.createObjectURL(blob);
-      const a = document.createElement('a');
-      a.href = url;
-      a.download = 'share.html';
-      document.body.appendChild(a);
-      a.click();
-      a.remove();
-      setTimeout(() => URL.revokeObjectURL(url), 30000);
-
-      showToast('已生成只读分享版 HTML');
-      setTimeout(() => {
-        alert(
-          '只读相册文件已生成（share.html）。\n\n' +
-          '请不要覆盖仓库原来的 index.html（那是你的编辑版相册）。请把 share.html 上传到同一个 GitHub 仓库的根目录，与 index.html 并列保存。\n\n' +
-          'GitHub Pages 发布后，打开 https://你的用户名.github.io/仓库名/share.html。只读页面顶部会出现“复制链接，分享到微信”按钮；点击它才会显示并复制可发送给好友的网址。\n\n' +
-          '注意：下载到电脑的本地 HTML 文件本身不是网络链接，不能通过复制本地路径让微信好友直接打开。\n\n' +
-          '注意：GitHub Pages 是公开网页，任何获得网址的人都可能访问，照片也会公开到互联网；请确认照片适合公开后再上传。\n\n' +
-          '只读文件已嵌入本次相册的照片和封面数据，好友无需你的本机文件或浏览器存档；页面不提供照片替换、封面编辑或贴纸编辑功能。'
-        );
-      }, 250);
-    } catch (err) {
-      console.error(err);
-      showToast('生成分享版失败，请检查相册数据后重试');
-    }
-  }
-
-  document.getElementById('btnShareReadOnly').addEventListener('click', shareReadOnlyAlbum);
-
-  const shareLinkModal = document.getElementById('shareLinkModal');
-  const shareLinkText = document.getElementById('shareLinkText');
-
-  function selectShareLinkText() {
-    shareLinkText.focus({ preventScroll: true });
-    shareLinkText.select();
-    shareLinkText.setSelectionRange(0, shareLinkText.value.length);
-  }
-
-  function openShareLinkFallback(url) {
-    shareLinkText.value = url;
-    shareLinkModal.classList.add('open');
-    shareLinkModal.setAttribute('aria-hidden', 'false');
-    requestAnimationFrame(selectShareLinkText);
-  }
-
-  function closeShareLinkFallback() {
-    shareLinkModal.classList.remove('open');
-    shareLinkModal.setAttribute('aria-hidden', 'true');
-  }
-
-  function getHostedShareUrl() {
-    if (!/^https?:$/.test(location.protocol)) {
-      alert('当前打开的是本地 HTML 文件，不能生成可供好友访问的网址。请先把 share.html 上传到 GitHub Pages，再打开发布后的 share.html 页面。');
-      return null;
-    }
-    if (!READ_ONLY_VIEWER) {
-      alert('当前是相册编辑页。“复制链接，分享到微信”只会出现在已经发布的只读分享页。请先点击“微信分享只读版”，将下载的 share.html 上传到 GitHub 仓库，再打开该文件对应的网址。');
-      return null;
-    }
-    const shareUrl = new URL(location.href);
-    shareUrl.hash = '';
-    return shareUrl.href;
-  }
-
-  async function copyShareLinkWithVerification() {
-    const text = shareLinkText.value;
-    if (!text) {
-      showToast('分享网址为空，请重新打开分享弹窗');
-      return;
-    }
-
-    // 只在剪贴板写入后又读回完全一致时，才报告自动复制成功。
-    if (navigator.clipboard &&
-        window.isSecureContext &&
-        typeof navigator.clipboard.writeText === 'function' &&
-        typeof navigator.clipboard.readText === 'function') {
-      try {
-        await navigator.clipboard.writeText(text);
-        const copiedText = await navigator.clipboard.readText();
-        if (copiedText === text) {
-          showToast('已验证复制成功，可以粘贴到微信或记事本');
-          return;
-        }
-      } catch (err) {
-        console.warn('剪贴板写入或验证失败：', err);
-      }
-    }
-
-    // 不再把 execCommand 的 true 当成复制成功；保留完整可见网址供用户手动复制。
-    selectShareLinkText();
-    showToast('自动复制未能验证：请按 Ctrl+C，再到微信或记事本按 Ctrl+V');
-  }
-
-  function shareHostedViewerLink() {
-    const url = getHostedShareUrl();
-    if (!url) return;
-    openShareLinkFallback(url);
-    copyShareLinkWithVerification();
-  }
-
-  document.getElementById('btnShareLink').addEventListener('click', shareHostedViewerLink);
-  document.getElementById('btnShareModalClose').addEventListener('click', closeShareLinkFallback);
-  document.getElementById('btnShareModalCopy').addEventListener('click', copyShareLinkWithVerification);
-  shareLinkModal.addEventListener('click', (e) => {
-    if (e.target === shareLinkModal) closeShareLinkFallback();
-  });
-
-  // 从只读分享页生成独立的可编辑 HTML 副本。照片、封面、贴纸和层级均随状态一并复制。
+  // 从只读浏览页面生成独立的可编辑 HTML 副本。照片、封面、贴纸和层级均随状态一并复制。
   function buildEditableCopyHTML() {
     const stateJSON = JSON.stringify(albumState)
       .replace(/</g, '\\u003c')
@@ -3946,7 +3701,6 @@
         '1. 用 Chrome 或 Edge 打开这个文件，即可编辑照片、封面和贴纸。\n' +
         '2. 副本与原相册相互独立，不会修改原作者的相册。\n' +
         '3. 编辑内容会保存在当前浏览器；建议定期点击“导出备份”保存 JSON。\n' +
-        '4. 想发布给自己的好友：点击“微信分享只读版”生成只读 HTML，再放进自己 GitHub 仓库的独立目录（例如 albums/my-album/index.html）并发布到 GitHub Pages。\n\n' +
         '提示：下载的副本不会自动上传到任何人的 GitHub 仓库，也不会使用原作者的仓库。'
       ), 300);
     } catch (err) {
@@ -4011,7 +3765,7 @@
 
   // ======================== 初始化启动 ========================
   (async () => {
-    // 只读分享页始终使用嵌入数据；编辑副本优先读取自己的 IndexedDB，首次打开时再以分享数据初始化。
+    // 只读浏览页始终使用嵌入数据；编辑副本优先读取自己的 IndexedDB，首次打开时再以嵌入数据初始化。
     const localSaved = READ_ONLY_VIEWER ? null : await loadFromDB();
     const saved = READ_ONLY_VIEWER ? SHARED_ALBUM_STATE : (localSaved || SHARED_ALBUM_STATE);
     if (saved) {
