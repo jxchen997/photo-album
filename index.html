@@ -1244,6 +1244,66 @@
   }
   .toast.show { opacity: 1; transform: translateX(-50%) translateY(0); }
 
+  /* 微信分享链接兜底面板：在微信内置浏览器禁用 Clipboard API 时仍可手动选择复制 */
+  .share-link-modal {
+    position: fixed;
+    inset: 0;
+    z-index: 1000;
+    display: none;
+    align-items: center;
+    justify-content: center;
+    padding: 18px;
+    background: rgba(20, 18, 16, .48);
+    -webkit-backdrop-filter: blur(5px);
+    backdrop-filter: blur(5px);
+  }
+  .share-link-modal.open { display: flex; }
+  .share-link-dialog {
+    width: min(460px, 100%);
+    padding: 22px;
+    border: 1px solid rgba(80, 65, 48, .18);
+    border-radius: 14px;
+    background: #fbf8f2;
+    color: #38322c;
+    box-shadow: 0 18px 60px rgba(0,0,0,.24);
+  }
+  .share-link-dialog h3 { margin: 0 0 9px; font-size: 17px; }
+  .share-link-dialog p { margin: 0 0 13px; color: #756c61; font-size: 13px; line-height: 1.65; }
+  #shareLinkText {
+    display: block;
+    width: 100%;
+    min-height: 82px;
+    padding: 11px;
+    border: 1px solid #d8cfc1;
+    border-radius: 8px;
+    outline: none;
+    background: #fff;
+    color: #292521;
+    font: 13px/1.5 ui-monospace, SFMono-Regular, Consolas, monospace;
+    resize: vertical;
+    user-select: text !important;
+    -webkit-user-select: text !important;
+    -webkit-touch-callout: default;
+    overflow-wrap: anywhere;
+    word-break: break-all;
+  }
+  .share-link-actions { display: flex; justify-content: flex-end; gap: 9px; margin-top: 14px; }
+  .share-link-actions button {
+    min-height: 36px;
+    padding: 7px 13px;
+    border: 1px solid #d2c8ba;
+    border-radius: 7px;
+    background: #fff;
+    color: #38322c;
+    font: inherit;
+    cursor: pointer;
+  }
+  .share-link-actions .share-primary { border-color: #6c6257; background: #6c6257; color: #fff; }
+  @media (max-width: 520px) {
+    .share-link-dialog { padding: 18px; }
+    .share-link-actions button { flex: 1; }
+  }
+
 
   /* ========================================================
      实体照片厚度：相纸边缘、轻微叠层与袋内接触阴影
@@ -1675,7 +1735,7 @@
     <span>磨砂票夹 · 50透明插页</span>
   </div>
   <button class="btn readonly-copy-btn" id="btnMakeMyCopy" type="button" title="复制当前相册，下载一份独立、可编辑的副本">复制这本相册，制作我的相册</button>
-  <button class="btn readonly-share-btn" id="btnShareLink" type="button">分享给微信好友</button>
+  <button class="btn readonly-share-btn" id="btnShareLink" type="button" title="复制当前只读相册的网址，再粘贴到微信聊天">复制链接，分享到微信</button>
   <div class="top-actions">
     <button class="btn primary" id="btnBatchUpload" title="选择多张图片，从当前页开始自动依次放入透明袋">＋ 批量放入图片</button>
     <button class="btn accent" id="btnCustomizeCover" title="自定义封皮颜色、贴纸与开源抠图制作贴纸">🎨 自定义封皮 / 贴纸</button>
@@ -1829,6 +1889,19 @@
 <input type="file" id="stickerSrcInput" accept="image/*" style="display:none">
 
 <div class="toast" id="toast"></div>
+
+<!-- 分享链接复制兜底：无法直接写入剪贴板时，提供可长按选择的链接 -->
+<div class="share-link-modal" id="shareLinkModal" aria-hidden="true">
+  <div class="share-link-dialog" role="dialog" aria-modal="true" aria-labelledby="shareLinkTitle">
+    <h3 id="shareLinkTitle">复制相册分享链接</h3>
+    <p>自动复制未成功。请点按下方链接后全选并复制，再粘贴到微信聊天中。只有部署在 HTTPS 网站上的相册链接，好友才能直接打开。</p>
+    <textarea id="shareLinkText" readonly spellcheck="false" aria-label="相册分享链接"></textarea>
+    <div class="share-link-actions">
+      <button type="button" id="btnShareModalClose">关闭</button>
+      <button type="button" class="share-primary" id="btnShareModalCopy">再试一次复制</button>
+    </div>
+  </div>
+</div>
 
 <script>
 (() => {
@@ -3723,7 +3796,8 @@
       setTimeout(() => {
         alert(
           '只读相册文件已生成（index.html）。\n\n' +
-          'GitHub Pages 发布：将 index.html 放入仓库根目录，并添加 Pages 部署工作流；部署成功后，把 GitHub Pages 网址发给微信好友即可直接翻页。\n\n' +
+          '要让微信好友点击链接直接翻页：先将这个 index.html 上传到你自己的 GitHub 仓库并发布到 GitHub Pages，然后打开发布后的 HTTPS 网页，点击“分享给微信好友”复制链接。\n\n' +
+          '注意：下载到电脑的本地 HTML 文件本身不是网络链接，不能通过复制本地路径让微信好友直接打开。\n\n' +
           '注意：GitHub Pages 是公开网页，任何获得网址的人都可能访问，照片也会公开到互联网；请确认照片适合公开后再上传。\n\n' +
           '只读文件已嵌入本次相册的照片和封面数据，好友无需你的本机文件或浏览器存档；页面不提供照片替换、封面编辑或贴纸编辑功能。'
         );
@@ -3736,33 +3810,120 @@
 
   document.getElementById('btnShareReadOnly').addEventListener('click', shareReadOnlyAlbum);
 
-  async function shareHostedViewerLink() {
-    if (!/^https?:$/.test(location.protocol)) {
-      alert('要让微信好友直接在聊天中打开翻页相册，请先把“只读分享版 HTML”部署到 HTTPS 静态网站（例如 GitHub Pages），再打开部署后的网页使用此按钮。');
-      return;
-    }
-    const payload = {
-      title: albumState.title || 'MUJI 电子相册',
-      text: '打开这本电子相册，翻页查看照片。',
-      url: location.href
-    };
-    try {
-      if (navigator.share) {
-        await navigator.share(payload);
-        return;
+  const shareLinkModal = document.getElementById('shareLinkModal');
+  const shareLinkText = document.getElementById('shareLinkText');
+
+  // 先尝试现代剪贴板 API；微信内置浏览器或非标准 WebView 不支持时，
+  // 再使用临时 textarea + execCommand，避免原先只调用 Clipboard API 后直接失败。
+  async function copyTextReliably(text) {
+    if (navigator.clipboard && window.isSecureContext) {
+      try {
+        await navigator.clipboard.writeText(text);
+        return true;
+      } catch (err) {
+        console.warn('Clipboard API 复制失败，尝试兼容方案：', err);
       }
-    } catch (err) {
-      if (err && err.name === 'AbortError') return;
     }
+
+    let textarea;
     try {
-      await navigator.clipboard.writeText(location.href);
-      showToast('只读相册链接已复制，可粘贴到微信聊天');
-    } catch {
-      window.prompt('复制只读相册链接并发送给微信好友：', location.href);
+      textarea = document.createElement('textarea');
+      textarea.value = text;
+      textarea.setAttribute('readonly', '');
+      textarea.setAttribute('aria-hidden', 'true');
+      textarea.style.position = 'fixed';
+      textarea.style.left = '0';
+      textarea.style.top = '0';
+      textarea.style.width = '1px';
+      textarea.style.height = '1px';
+      textarea.style.padding = '0';
+      textarea.style.border = '0';
+      textarea.style.opacity = '0.01';
+      textarea.style.fontSize = '16px';
+      textarea.style.userSelect = 'text';
+      textarea.style.webkitUserSelect = 'text';
+      document.body.appendChild(textarea);
+      textarea.focus({ preventScroll: true });
+      textarea.select();
+      textarea.setSelectionRange(0, textarea.value.length);
+      const copied = document.execCommand && document.execCommand('copy');
+      textarea.remove();
+      return !!copied;
+    } catch (err) {
+      if (textarea) textarea.remove();
+      console.warn('兼容复制方案也未成功：', err);
+      return false;
     }
   }
 
+  function openShareLinkFallback(url) {
+    shareLinkText.value = url;
+    shareLinkModal.classList.add('open');
+    shareLinkModal.setAttribute('aria-hidden', 'false');
+    // 延迟到弹层显示后再选中文本，兼容移动端长按复制。
+    setTimeout(() => {
+      shareLinkText.focus({ preventScroll: true });
+      shareLinkText.select();
+      shareLinkText.setSelectionRange(0, shareLinkText.value.length);
+    }, 60);
+  }
+
+  function closeShareLinkFallback() {
+    shareLinkModal.classList.remove('open');
+    shareLinkModal.setAttribute('aria-hidden', 'true');
+  }
+
+  async function shareHostedViewerLink() {
+    if (!/^https?:$/.test(location.protocol)) {
+      alert('当前打开的是本地 HTML 文件，file:// 地址无法分享给好友直接打开。请先把生成的只读版 index.html 发布到 GitHub Pages 等 HTTPS 网站，再从发布后的网页点击“分享给微信好友”。');
+      return;
+    }
+
+    // 仅分享当前网页的公开地址，不尝试复制本地文件路径或浏览器内部地址。
+    const shareUrl = new URL(location.href);
+    const url = shareUrl.href;
+    const copied = await copyTextReliably(url);
+    if (copied) {
+      showToast('相册链接已复制，打开微信聊天后直接粘贴发送');
+      return;
+    }
+
+    // 部分手机浏览器允许系统分享，但不允许网页直接写剪贴板。
+    if (navigator.share) {
+      try {
+        await navigator.share({
+          title: albumState.title || 'MUJI 电子相册',
+          text: '打开这本电子相册，翻页查看照片。',
+          url
+        });
+        return;
+      } catch (err) {
+        // 用户主动关闭分享面板时仍展示可手动复制的链接，避免无反馈。
+        console.warn('系统分享面板未完成：', err);
+      }
+    }
+
+    openShareLinkFallback(url);
+    showToast('自动复制受浏览器限制，请在弹窗中长按链接复制');
+  }
+
   document.getElementById('btnShareLink').addEventListener('click', shareHostedViewerLink);
+  document.getElementById('btnShareModalClose').addEventListener('click', closeShareLinkFallback);
+  document.getElementById('btnShareModalCopy').addEventListener('click', async () => {
+    const copied = await copyTextReliably(shareLinkText.value);
+    if (copied) {
+      closeShareLinkFallback();
+      showToast('相册链接已复制，现在可以粘贴到微信');
+    } else {
+      shareLinkText.focus();
+      shareLinkText.select();
+      shareLinkText.setSelectionRange(0, shareLinkText.value.length);
+      showToast('请长按已选中的链接，选择“复制”');
+    }
+  });
+  shareLinkModal.addEventListener('click', (e) => {
+    if (e.target === shareLinkModal) closeShareLinkFallback();
+  });
 
   // 从只读分享页生成独立的可编辑 HTML 副本。照片、封面、贴纸和层级均随状态一并复制。
   function buildEditableCopyHTML() {
