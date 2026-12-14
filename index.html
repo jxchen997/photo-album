@@ -1283,7 +1283,9 @@
     resize: vertical;
     user-select: text !important;
     -webkit-user-select: text !important;
+    -moz-user-select: text !important;
     -webkit-touch-callout: default;
+    cursor: text;
     overflow-wrap: anywhere;
     word-break: break-all;
   }
@@ -1894,11 +1896,11 @@
 <div class="share-link-modal" id="shareLinkModal" aria-hidden="true">
   <div class="share-link-dialog" role="dialog" aria-modal="true" aria-labelledby="shareLinkTitle">
     <h3 id="shareLinkTitle">复制相册分享链接</h3>
-    <p>链接会显示在下方文本框中。点击“复制链接”后可尝试自动复制；如果粘贴到微信仍为空白，请点按文本框，按 Ctrl+A、Ctrl+C（手机端长按链接并选择“复制”）。部分微信内置浏览器会限制网页写入系统剪贴板。</p>
+    <p>请先确认下方显示的是完整网址。自动复制只有在浏览器写入并读回相同内容时才会提示成功；如果无法验证，请按 Ctrl+C 复制已选中的网址，再到微信或记事本按 Ctrl+V 粘贴。</p>
     <textarea id="shareLinkText" readonly spellcheck="false" aria-label="相册分享链接"></textarea>
     <div class="share-link-actions">
       <button type="button" id="btnShareModalClose">关闭</button>
-      <button type="button" class="share-primary" id="btnShareModalCopy">再试一次复制</button>
+      <button type="button" class="share-primary" id="btnShareModalCopy">自动复制并验证</button>
     </div>
   </div>
 </div>
@@ -3813,8 +3815,8 @@
   const shareLinkModal = document.getElementById('shareLinkModal');
   const shareLinkText = document.getElementById('shareLinkText');
 
-  // 微信 WebView 可能出现 Clipboard API 返回成功、但系统剪贴板实际没有内容的情况。
-  // 因此先在用户点击的同一事件中，对可见文本框执行同步复制；无论结果如何都保留可手动复制的链接。
+  // 不再把 execCommand('copy') 的布尔返回值当作复制成功。
+  // 部分 WebView 会返回 true，但系统剪贴板实际上没有内容。
   function selectShareLinkText() {
     shareLinkText.focus({ preventScroll: true });
     shareLinkText.select();
@@ -3825,17 +3827,7 @@
     shareLinkText.value = url;
     shareLinkModal.classList.add('open');
     shareLinkModal.setAttribute('aria-hidden', 'false');
-    selectShareLinkText();
-  }
-
-  function tryLegacyShareCopy() {
-    try {
-      selectShareLinkText();
-      return !!(document.execCommand && document.execCommand('copy'));
-    } catch (err) {
-      console.warn('execCommand 复制失败：', err);
-      return false;
-    }
+    requestAnimationFrame(selectShareLinkText);
   }
 
   function closeShareLinkFallback() {
@@ -3848,48 +3840,60 @@
       alert('当前打开的是本地 HTML 文件，file:// 地址无法分享给好友直接打开。请先将只读版 index.html 发布到 GitHub Pages 等 HTTPS 网站，再从发布后的网页复制分享链接。');
       return null;
     }
+
     const shareUrl = new URL(location.href);
-    // 不把页面内的锚点状态带给好友，保留 GitHub Pages 路径及必要查询参数。
     shareUrl.hash = '';
     return shareUrl.href;
   }
 
-  function copyShareLink() {
-    // 必须先同步执行，避免 await 后失去浏览器要求的用户点击授权。
-    const legacyCopied = tryLegacyShareCopy();
-    if (legacyCopied) {
-      showToast('已尝试复制链接；请粘贴到微信确认。若仍为空白，可在下方文本框手动复制');
+  // 只有写入后再读回完全相同的文本，才报告“已验证复制成功”。
+  // 如果浏览器不允许读取剪贴板，就不猜测结果，转为手动复制。
+  async function tryVerifiedClipboardCopy(text) {
+    if (!navigator.clipboard || !window.isSecureContext ||
+        typeof navigator.clipboard.writeText !== 'function' ||
+        typeof navigator.clipboard.readText !== 'function') {
+      return false;
+    }
+
+    try {
+      await navigator.clipboard.writeText(text);
+      const clipboardText = await navigator.clipboard.readText();
+      return clipboardText === text;
+    } catch (err) {
+      console.warn('无法验证系统剪贴板内容，改用手动复制：', err);
+      return false;
+    }
+  }
+
+  async function copyShareLinkWithVerification() {
+    const text = shareLinkText.value;
+    if (!text) {
+      showToast('分享链接为空，请重新点击分享按钮');
       return;
     }
 
-    // Clipboard API 作为第二方案。即使 Promise 成功，也不关闭弹窗，
-    // 让用户始终能看到并手动选中真实链接，避免 WebView 假成功导致无内容可复制。
-    if (navigator.clipboard && window.isSecureContext) {
-      navigator.clipboard.writeText(shareLinkText.value).then(() => {
-        showToast('浏览器已接受复制请求；请粘贴到微信确认，弹窗中的链接也可手动复制');
-      }).catch((err) => {
-        console.warn('Clipboard API 复制失败：', err);
-        selectShareLinkText();
-        showToast('自动复制受浏览器限制，请在下方文本框中手动复制链接');
-      });
+    const verified = await tryVerifiedClipboardCopy(text);
+    if (verified) {
+      showToast('已验证链接写入剪贴板，可以粘贴到微信或记事本');
       return;
     }
 
     selectShareLinkText();
-    showToast('自动复制受浏览器限制，请在下方文本框中手动复制链接');
+    showToast('浏览器无法确认剪贴板内容：请按 Ctrl+C 复制已选中的链接，再按 Ctrl+V 粘贴');
   }
 
   function shareHostedViewerLink() {
     const url = getHostedShareUrl();
     if (!url) return;
-    // 每次点击都先展示真实网址，避免剪贴板接口误报成功后用户无从补救。
+
+    // 始终显示网址；自动复制无法验证时，用户仍可直接手动复制。
     openShareLinkFallback(url);
-    copyShareLink();
+    copyShareLinkWithVerification();
   }
 
   document.getElementById('btnShareLink').addEventListener('click', shareHostedViewerLink);
   document.getElementById('btnShareModalClose').addEventListener('click', closeShareLinkFallback);
-  document.getElementById('btnShareModalCopy').addEventListener('click', copyShareLink);
+  document.getElementById('btnShareModalCopy').addEventListener('click', copyShareLinkWithVerification);
   shareLinkModal.addEventListener('click', (e) => {
     if (e.target === shareLinkModal) closeShareLinkFallback();
   });
